@@ -12,6 +12,11 @@
     "test:e2e:browser": "pnpm --filter web test:e2e",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
-    "lint": "pnpm -r lint"
+    "lint": "pnpm -r lint",
+    "test:api": "pnpm --filter api test",
+    "test:api:hardening": "pnpm --filter api test:hardening",
+    "test:api:integration": "pnpm --filter api test:integration",
+    "test:web:e2e": "pnpm --filter web test:e2e",
+    "check": "pnpm -r lint && pnpm -r test && pnpm -r build"
   }
 }
