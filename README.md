@@ -1,76 +1,92 @@
 # FaultLens
 
-**An AI observability and prompt-evaluation MVP for developers building AI-powered applications.**
+**AI observability and prompt evaluation for developers building AI-powered applications.**
 
-FaultLens helps developers inspect the reliability and performance of AI calls. It records operational metadata (status, provider/model, duration, and available token counts), lets teams compare prompt versions against repeatable datasets, and evaluates reliability thresholds for a selected workspace.
+FaultLens is a self-hostable MVP that helps developers inspect AI request reliability, model latency, token usage, prompt-version performance, and operational thresholds.
 
-> **Release status: prototype, not production-ready.** Builds do not prove real database/provider behavior or browser workflows. Review CI and the Phase 7 checklist before treating any feature as verified or exposing the service publicly.
+> **Status: prototype / MVP — not production-ready.** Review the release checklist and verify CI/runtime behavior before exposing the service publicly. The repository contains tests and automation, but code presence alone does not prove every integration works.
 
-## What problem does FaultLens solve?
+## Product capabilities
 
-When an application calls an LLM, developers need to answer practical questions: Which requests failed? Which models are slow? Is token usage available? Did a prompt edit improve a test set? Are failure-rate or latency thresholds being crossed? FaultLens brings these questions into one small self-hostable dashboard.
+- **AI run history:** Persist operational metadata such as provider/model, outcome, duration, available token counts and sanitized error codes.
+- **Ollama integration:** Generate with a configured local model and capture request metadata. Raw generation prompts and returned text are not written to AI-run history.
+- **Observability dashboard:** Explore recent runs, status, latency and token usage.
+- **Analytics:** Inspect run totals, success/failure rates, latency percentiles and known token usage.
+- **Prompt evaluation:** Manage prompt templates and immutable versions, reusable datasets and comparison runs.
+- **Reliability rules:** Configure failure-rate, P95-latency and failed-run thresholds and evaluate them on demand.
+- **Authentication and workspaces:** Login/session flows and API workspace authorization are included in the consolidated feature snapshot; verify access controls before production use.
 
-## How it works
+### Deliberate MVP limitations
 
-1. **Capture AI-run metadata.** The NestJS API validates run records and persists them in PostgreSQL. The app stores run status, provider/model, duration, token usage when known, and sanitized error codes. It does not write raw generation prompts or returned model text to AI-run history.
-2. **Call a local model with Ollama.** The generation endpoint sends a request to a configured Ollama service, returns the generated text to the caller, and records operational metadata.
-3. **Explore run health.** The Next.js dashboard displays recent runs, status, latency, and known token usage. Analytics summarizes workspace-scoped totals, latency percentiles, and token counts.
-4. **Evaluate prompt changes.** Users create prompt templates and immutable versions, assemble datasets/cases, and compare selected versions against the same examples. The current score is a simple word-overlap heuristic, not semantic correctness.
-5. **Evaluate reliability thresholds.** Users define thresholds for failure rate, P95 latency, or failed-run count and manually run evaluations against stored metadata. Evaluation is on-demand only; there is no scheduler or alert delivery.
+- Generation, prompt evaluation and alert evaluation are synchronous. The placeholder worker was removed; there is no queue, scheduled evaluation, retry/dead-letter handling or notification delivery.
+- Prompt evaluation uses a word-overlap heuristic, not semantic correctness or an LLM judge.
+- Cost is unavailable when verified provider/model pricing and usage are missing. Unknown cost is not zero.
+- The API rate limiter is in-memory and suitable only for a single instance.
+- Playwright browser tests mock API routes; PostgreSQL integration tests run separately. Live Ollama and real cookie/session security need separate verification.
 
-## Implemented MVP (source-level; verify through CI/runtime checks)
+## Technology stack
 
-- PostgreSQL-backed AI-run metadata, history, retrieval, and pagination.
-- Ollama-backed generation with bounded upstream timeout and metadata-only persistence.
-- Per-workspace run, latency, and token analytics.
-- Prompt templates/version history, reusable evaluation datasets/cases, and comparison results.
-- Manual threshold-based reliability rules.
-- API bearer authentication, role checks, workspace-scoped data access, and frontend login/register/logout/session-cookie/workspace selection flows on the integration branch.
-- Local Docker Compose orchestration, checksum-tracked migration runner, schema validation, and explicitly opted-in development seed data.
-- Playwright browser tests with mocked API responses, plus separate PostgreSQL integration/API e2e CI jobs.
+| Layer | Technology |
+|---|---|
+| Web application | Next.js, React, TypeScript |
+| Backend API | NestJS, TypeScript |
+| Database | PostgreSQL |
+| Local model provider | Ollama |
+| Monorepo | pnpm workspaces |
+| Local infrastructure | Docker Compose |
+| Testing | Vitest, Supertest, Playwright |
+| CI | GitHub Actions |
 
-## Not implemented or not release-verified
-
-- Background worker/queue processing. The placeholder worker was removed from the MVP; generation, prompt comparison, and alert evaluation are synchronous. Reconsider Redis/BullMQ only when a real background workload requires retry/backoff, dead-letter handling, health checks, and operational support.
-- Scheduled alert evaluation, email/Slack/webhook notifications, incident management, deployment/change correlation, distributed tracing, automated root-cause analysis, or historical failure intelligence.
-- Verified real cost calculation. Analytics returns unavailable/unknown cost (`null`) when no verified provider/model price and reliable usage information are configured. Missing cost is not zero.
-- Production multi-instance rate limiting, complete security audit logs, secret-manager integration, dependency-health metrics, full tracing, tested backup/restore and migration rollback procedures, complete CSRF/session review, reverse-proxy/TLS configuration, production CORS policy, and container image scanning.
-- Live Ollama validation and full end-to-end browser tests against a real database/provider. Browser tests mock API routes; PostgreSQL integration is tested separately in CI.
-
-## Project structure
+## Repository layout
 
 ```text
 FaultLens/
 ├── apps/
-│   ├── web/                         # Next.js dashboard and browser tests
-│   │   ├── src/app/                 # Overview, login/register, analytics, evaluations, alerts, API proxies
-│   │   ├── src/components/          # Session provider, account/workspace menu
-│   │   ├── src/lib/                 # Server-side API proxy/session cookie helpers
-│   │   ├── e2e/                      # Playwright browser journeys (API mocked)
-│   │   └── playwright.config.ts
-│   └── api/                         # NestJS API
-│       ├── src/                     # Auth, workspaces, runs, Ollama, analytics, prompts, alerts, health
-│       ├── migrations/              # Numbered PostgreSQL schema migrations
-│       ├── scripts/                 # Migration, seed, test-database safety helpers
-│       └── test/                    # PostgreSQL integration and API e2e suites
-├── docs/roadmap/                    # Phase plans, verification and release checklist
-├── .github/workflows/ci.yml         # Unit, lint/build, PostgreSQL, browser, security jobs
-├── docker-compose.yml               # Local PostgreSQL, Ollama, API, and web
-├── .env.example                     # Safe configuration template
-├── package.json                     # Root dev, migration, seed and quality scripts
+│   ├── api/                      # NestJS API
+│   │   ├── src/
+│   │   │   ├── auth/              # Authentication and workspace access
+│   │   │   ├── runs/              # AI runs and Ollama generation
+│   │   │   ├── analytics/         # Reliability and usage analytics
+│   │   │   ├── evaluations/       # Prompt evaluation workflows
+│   │   │   ├── alerts/            # On-demand reliability rules
+│   │   │   ├── database/          # PostgreSQL access
+│   │   │   ├── config/            # Runtime configuration
+│   │   │   ├── health/            # Liveness/readiness
+│   │   │   ├── observability/     # Logs, timeouts and safe errors
+│   │   │   └── security/          # API rate limiting
+│   │   ├── migrations/            # Ordered SQL migrations
+│   │   ├── scripts/               # Migration and dev seed scripts
+│   │   └── test/                  # API and DB integration tests
+│   └── web/                       # Next.js web app
+│       ├── src/app/               # Pages and same-origin API routes
+│       ├── src/components/        # Shared UI/session components
+│       ├── src/lib/               # API proxy helpers
+│       └── e2e/                   # Playwright browser journeys
+├── docs/
+│   ├── architecture/              # Architecture and structure
+│   ├── setup/                     # Local development
+│   ├── deployment/                # Release checks
+│   └── roadmap/                   # Product phases
+├── .github/workflows/             # CI and security workflows
+├── docker-compose.yml
+├── .env.example
+├── package.json
 ├── pnpm-workspace.yaml
 └── pnpm-lock.yaml
 ```
 
-## Local setup — Windows PowerShell
+Detailed structure: [docs/architecture/REPOSITORY-STRUCTURE.md](docs/architecture/REPOSITORY-STRUCTURE.md).
 
-### Prerequisites
+## Prerequisites
 
-Install Docker Desktop with Compose, Node.js 22, and pnpm 10. Docker Desktop is required for the bundled PostgreSQL/Ollama/API/web setup. For real generation, Ollama must have a model downloaded.
+- Node.js 22
+- pnpm 10.34.7
+- Docker Desktop with Docker Compose
+- Ollama (Compose provides a local service; download a model to use generation)
 
-### Start the services
+## Quick start — Windows PowerShell
 
-Run these commands from the repository root:
+Run from the repository root:
 
 ```powershell
 pnpm install --no-frozen-lockfile
@@ -78,60 +94,46 @@ Copy-Item .env.example .env
 docker compose up --build
 ```
 
-Then open:
+Open the services:
 
-| Service | Local address | Purpose |
-|---|---|---|
-| Web | http://localhost:3000 | Dashboard and login/register |
-| API | http://localhost:3001 | NestJS REST API |
-| PostgreSQL | localhost:5432 | Persistent metadata and evaluation data |
-| Ollama | http://localhost:11434 | Local model generation |
+| Service | URL |
+|---|---|
+| Web dashboard | http://localhost:3000 |
+| NestJS API | http://localhost:3001 |
+| PostgreSQL | localhost:5432 |
+| Ollama | http://localhost:11434 |
 
-The Compose API service waits for PostgreSQL health, applies the numbered migrations before listening, and exposes a liveness health check. Stop the stack with `Ctrl+C`; use `docker compose down` to stop services, and `docker compose down -v` only when you intentionally want to delete local persisted volumes.
+The API Compose command applies numbered migrations before starting the server. Keep local credentials local; never commit `.env` or real secrets.
 
-### Seed local sample data
+For complete setup and environment notes, see [docs/setup/LOCAL-DEVELOPMENT.md](docs/setup/LOCAL-DEVELOPMENT.md) and [apps/api/README.md](apps/api/README.md).
 
-Open a second PowerShell terminal at the repo root. Use only for a disposable local development database:
-
-```powershell
-$env:DATABASE_URL = "postgresql://faultlens:faultlens_local_password@localhost:5432/faultlens"
-$env:NODE_ENV = "development"
-$env:ALLOW_DEVELOPMENT_SEED = "true"
-pnpm db:seed:dev
-```
-
-The seed creates a local user/workspace plus synthetic runs, prompt/version, and evaluation cases. Follow the seed script's printed account details. Change example credentials before using any shared environment. Never commit `.env`, passwords, tokens, or provider secrets.
-
-### Stop and inspect services
+## Useful commands
 
 ```powershell
+# API
+pnpm --filter api test
+pnpm --filter api test:hardening
+pnpm --filter api lint
+pnpm --filter api build
+
+# Web
+pnpm --filter web lint
+pnpm --filter web build
+
+# Browser tests (Playwright stubs API endpoints)
+pnpm --filter web exec playwright install chromium
+pnpm --filter web test:e2e
+
+# Local services
 docker compose ps
 docker compose logs -f api
 docker compose logs -f web
 docker compose down
 ```
 
-## Run tests and checks
+### PostgreSQL integration tests
 
-Run from the repository root:
-
-```powershell
-# API unit and hardening tests
-pnpm --filter api test
-pnpm --filter api test:hardening
-pnpm --filter api lint
-pnpm --filter api build
-
-# Web checks
-pnpm --filter web lint
-pnpm --filter web build
-
-# Playwright browser flows (API endpoints are mocked)
-pnpm --filter web exec playwright install chromium
-pnpm --filter web test:e2e
-```
-
-For PostgreSQL integration tests, point `TEST_DATABASE_URL` at a disposable database whose database name contains `test`, `testing`, or `integration`; the test migration helper intentionally refuses other databases:
+Use only a disposable database with a name containing `test`, `testing` or `integration`. The integration suite resets test tables.
 
 ```powershell
 $env:TEST_DATABASE_URL = "postgresql://faultlens:YOUR_TEST_PASSWORD@localhost:5432/faultlens_test"
@@ -142,11 +144,37 @@ pnpm --filter api test:integration
 pnpm --filter api test:e2e
 ```
 
-Do not set `TEST_DATABASE_URL` to a development or production database: the integration suite resets tables between tests. The browser suite uses API mocks and does not replace PostgreSQL or live Ollama verification. CI uses a PostgreSQL service for database-backed checks, and has a separate step documenting that live Ollama is not exercised by mocked jobs.
+Never point `TEST_DATABASE_URL` at a development or production database.
 
-## Security and release status
+## Architecture
 
-- API authorization and workspace scoping must still be reviewed and verified; a UI hiding a control is not security enforcement.
-- The API rate limiter is currently in-memory and unsuitable for multiple API replicas.
-- Use synthetic prompt/evaluation data during development. Prompt templates and test cases are intentionally stored; raw generated prompts/responses are not stored in AI-run history.
-- Review `docs/roadmap/PHASE-7.md` before exposure. No public deployment should be considered safe until production controls, independent security review, backup/restore, migration recovery, TLS/proxy and CORS setup, auditability, and all required CI checks are verified.
+FaultLens is a **modular monolith**. The Next.js app communicates with the NestJS API through same-origin server-side route proxies. The API owns authentication, workspace authorization, run metadata, persistence, evaluation and reliability logic. PostgreSQL stores durable metadata and evaluation records; Ollama provides local model generation.
+
+See [architecture notes](docs/architecture/REPOSITORY-STRUCTURE.md) and the [roadmap](docs/roadmap/README.md).
+
+## Security and privacy notes
+
+- Review authentication, cookie flags, CSRF strategy and workspace isolation before any shared/public deployment.
+- Replace in-memory rate limiting with a shared store before running multiple API replicas.
+- Use a secret manager and TLS/reverse-proxy configuration in hosted environments.
+- Run backups and test restores; document migration recovery.
+- Prompt templates and dataset examples are intentionally stored for evaluation. Raw prompts and generated responses are not stored in AI-run history.
+- Use synthetic content during development and avoid sending secrets to model providers.
+
+## Release readiness
+
+FaultLens is not production-ready until required checks have passed and operational/security controls have been reviewed. See [docs/deployment/RELEASE-CHECKLIST.md](docs/deployment/RELEASE-CHECKLIST.md) and [Phase 7](docs/roadmap/PHASE-7.md).
+
+## Roadmap
+
+- [Roadmap overview](docs/roadmap/AI-OBSERVABILITY-ROADMAP.md)
+- [Phase index](docs/roadmap/README.md)
+- [Release checklist](docs/deployment/RELEASE-CHECKLIST.md)
+
+## Contributing
+
+Keep changes focused and tested. Update docs when behavior or implementation status changes. Do not add a placeholder worker or mark mocked/incomplete integration as production-verified.
+
+## License
+
+No open-source license is currently declared. Do not assume the code is licensed for reuse until a license is added by the repository owner.
